@@ -1,4 +1,5 @@
 // The cat on the first screen. It walks in, sits by the floor lamp, does small cat things, watches the pointer and meows when petted.
+// By day it goes to the plants and sleeps there, and does not like being woken.
 // Its body, legs and tail are soft tubes drawn again each frame along a few points, so it can go from walking to sitting to sleeping.
 import * as THREE from 'three';
 import { mat, patch, ball, ring, cyl, group, mesh } from './kit.js';
@@ -55,10 +56,12 @@ export function makeCat(scene) {
 
   // ---------- how it moves ----------
   const v3 = (a) => new V(...a), copy = (p) => ({ hip: v3(p.hip), chest: v3(p.chest), head: v3(p.head), fat: p.fat, thigh: p.thigh, paws: p.paws.map(v3), tail: p.tail.map(v3) }), now = copy(POSES.walk);
-  let pose = 'sit', yaw = 0, hy = 0, hp = 0, hr = 0, steps = 0, moving = 0, hop = 9, gape = 9, pets = 0, petAt = -9, happy = 0, act = 'look', until = 0, look = [0, 0], blink = 2, twitch = 3, flick = 0, wag = 0, time = 0, lick = 0, near = 0;
+  let pose = 'sit', yaw = 0, hy = 0, hp = 0, hr = 0, steps = 0, moving = 0, hop = 9, gape = 9, pets = 0, petAt = -9, happy = 0, act = 'look', until = 0, look = [0, 0], blink = 2, twitch = 3, flick = 0, wag = 0, time = 0, lick = 0, near = 0, den = false, cross = 0, rising = 0, next = null;
   const path = { from: new V(), mid: new V(), to: new V(), face: 0, u: 1, len: 1 }, q = new V(), b = (u, out) => out.set(0, 0, 0).addScaledVector(path.from, (1 - u) ** 2).addScaledVector(path.mid, 2 * u * (1 - u)).addScaledVector(path.to, u * u);
   function blend(k) { const p = POSES[pose]; for (const n of ['hip', 'chest', 'head']) now[n].lerp(q.set(...p[n]), k); for (const n of ['fat', 'thigh']) now[n] = lerp(now[n], p[n], k); p.paws.forEach((a, i) => now.paws[i].lerp(q.set(...a), k)); p.tail.forEach((a, i) => now.tail[i].lerp(q.set(...a), k)); }
+  function route(from, to, face) { path.from.copy(from); path.to.copy(to); path.face = face; path.mid.lerpVectors(from, to, 0.55); q.subVectors(to, from); path.mid.x += q.z * -0.16; path.mid.z += q.x * 0.16; let l = 0, a = b(0, new V()); for (let i = 1; i <= 12; i++) { const c = b(i / 12, new V()); l += a.distanceTo(c); a = c; } path.len = Math.max(0.01, l); path.u = 0; pose = 'walk'; }
   function choose() { // the next small thing to do
+    if (den) { act = pose = 'nap'; until = time + 60; cross = 0; return; }
     const r = Math.random(); [act, pose, until] = r < 0.36 ? ['look', 'sit', 3.5] : r < 0.6 ? ['groom', 'sit', 4.6] : r < 0.72 ? ['stretch', 'stretch', 1.9] : r < 0.86 ? ['lie', 'lie', 6] : ['nap', 'nap', 9]; until += time + Math.random() * 2; look = [(Math.random() - 0.5) * 1.7, (Math.random() - 0.4) * 0.35];
   }
   const P = [0, 1, 2, 3, 4].map(() => new V()), L = [0, 1, 2].map(() => new V());
@@ -79,32 +82,37 @@ export function makeCat(scene) {
     head.position.copy(hd); head.rotation.set(hp, hy, hr); shade.position.z = (hip.z + chest.z) / 2 + 0.02; shade.scale.set(0.42, 0.42 + Math.abs(chest.z - hip.z) * 1.1, 1);
   }
   const cat = {
-    root, head, get state() { return { shown: root.visible, walking: path.u < 1, act, pose, pets, near, at: root.position.toArray().map((n) => +n.toFixed(2)) }; },
+    root, head, get state() { return { shown: root.visible, walking: path.u < 1 || !!next, den, cross, act, pose, pets, near, at: root.position.toArray().map((n) => +n.toFixed(2)) }; },
     // from, to: points on the floor. face: which way it looks once it sits down.
-    enter(from, to, face) { path.from.copy(from); path.to.copy(to); path.face = face; path.mid.lerpVectors(from, to, 0.55); q.subVectors(to, from); path.mid.x += q.z * -0.16; path.mid.z += q.x * 0.16; let l = 0, a = b(0, new V()); for (let i = 1; i <= 12; i++) { const c = b(i / 12, new V()); l += a.distanceTo(c); a = c; } path.len = l; path.u = 0; root.position.copy(from); yaw = Math.atan2(path.mid.x - from.x, path.mid.z - from.z); pose = 'walk'; moving = 1; blend(1); root.visible = true; },
-    settle(to, face) { path.to.copy(to); path.face = yaw = face; path.u = 1; moving = 0; root.position.copy(to); root.rotation.y = yaw; pose = 'sit'; act = 'look'; until = time + 3; look = [0, 0]; blend(1); root.visible = true; draw(); },
+    enter(from, to, face, sleepy) { den = !!sleepy; route(from, to, face); root.position.copy(from); yaw = Math.atan2(path.mid.x - from.x, path.mid.z - from.z); moving = 1; blend(1); root.visible = true; },
+    // Go somewhere else from wherever it is now, after a stretch if it was resting. sleepy: it naps once it is there.
+    move(to, face, sleepy) { den = !!sleepy; cross = 0; next = { to: to.clone(), face }; rising = path.u < 1 ? 0 : 1.1; if (rising) { act = pose = 'stretch'; until = time + 9; } },
+    settle(to, face, sleepy) { den = !!sleepy; next = null; cross = 0; path.to.copy(to); path.face = yaw = face; path.u = 1; moving = 0; root.position.copy(to); root.rotation.y = yaw; pose = 'sit'; act = 'look'; until = time + 3; look = [0, 0]; if (den) choose(); blend(1); root.visible = true; draw(); },
     does(name, secs = 5) { act = name; pose = { groom: 'sit', look: 'sit' }[name] || name; until = time + secs; look = [0, 0]; }, // used by the checks
     // Returns what it says.
-    pet() { pets = time - petAt < 5 ? pets + 1 : 1; petAt = time; flick = 1; if (pets % 3 === 0) { happy = 1.7; gape = 9; return 'purr'; } gape = 0; hop = path.u < 1 ? 9 : 0; happy = 0; if (path.u >= 1) { pose = 'sit'; act = 'look'; until = time + 3.5; look = [0, -0.05]; } return 'meow'; },
+    pet() {
+      if (den && path.u >= 1 && !next) { cross = time - petAt < 7 ? Math.min(3, cross + 1) : 1; pets++; petAt = time; happy = 0; flick = 1.6; gape = 0; hop = cross > 1 ? 0 : 9; act = 'grump'; pose = cross > 1 ? 'sit' : 'lie'; until = time + 2.6 + cross * 0.5; return cross > 2 ? 'hiss' : 'grumble'; }
+      pets = time - petAt < 5 ? pets + 1 : 1; petAt = time; flick = 1; if (pets % 3 === 0) { happy = 1.7; gape = 9; return 'purr'; } gape = 0; hop = path.u < 1 ? 9 : 0; happy = 0; if (path.u >= 1) { pose = 'sit'; act = 'look'; until = time + 3.5; look = [0, -0.05]; } return 'meow'; },
     // eye: direction to the camera. mouse: where the pointer is from the cat's head on screen, in cat heights, or null.
     tick(dt, eye, mouse) {
-      time += dt; const walking = path.u < 1; let wantY = 0, wantP = 0, wantR = 0; near = mouse ? Math.max(0, 1 - Math.hypot(mouse.x, mouse.y) / 3.2) : 0;
+      time += dt; if (next && (rising -= dt) <= 0) { route(root.position, next.to, next.face); next = null; act = 'look'; } const walking = path.u < 1; let wantY = 0, wantP = 0, wantR = 0; near = mouse ? Math.max(0, 1 - Math.hypot(mouse.x, mouse.y) / 3.2) : 0;
       if (walking) {
-        path.u = Math.min(1, path.u + (SPEED * dt) / path.len); b(path.u, q); const dx = q.x - root.position.x, dz = q.z - root.position.z, d = Math.hypot(dx, dz); if (d > 1e-5) yaw += turn(yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 7); root.position.x = q.x; root.position.z = q.z; steps += d / (0.24 * SIZE); hp = lerp(hp, 0.04 + Math.sin(steps * Math.PI * 4) * 0.02, dt * 8); if (path.u >= 1) { pose = 'sit'; act = 'look'; until = time + 3; look = [0, 0]; }
+        path.u = Math.min(1, path.u + (SPEED * dt) / path.len); b(path.u, q); const dx = q.x - root.position.x, dz = q.z - root.position.z, d = Math.hypot(dx, dz); if (d > 1e-5) yaw += turn(yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 7); root.position.x = q.x; root.position.z = q.z; steps += d / (0.24 * SIZE); hp = lerp(hp, 0.04 + Math.sin(steps * Math.PI * 4) * 0.02, dt * 8); if (path.u >= 1) { pose = 'sit'; act = 'look'; until = time + (den ? 1.2 : 3); look = [0, 0]; }
       } else yaw += turn(yaw, path.face) * Math.min(1, dt * 3.2);
       moving = lerp(moving, walking ? 1 : 0, Math.min(1, dt * 7)); root.rotation.y = yaw; blend(1 - Math.exp(-dt * (walking ? 9 : 5)));
-      if (!walking && near > 0 && (act === 'nap' || act === 'groom' || act === 'lie') && happy <= 0) { pose = act === 'groom' ? 'sit' : 'lie'; act = 'watch'; until = time + 2.5; } // it stops what it is doing to watch the pointer
-      if (!walking && near > 0 && act !== 'stretch') until = Math.max(until, time + 1.2); else if (!walking && time > until) choose();
+      if (!walking && !den && near > 0 && (act === 'nap' || act === 'groom' || act === 'lie') && happy <= 0) { pose = act === 'groom' ? 'sit' : 'lie'; act = 'watch'; until = time + 2.5; } // it stops what it is doing to watch the pointer
+      if (!walking && !den && near > 0 && act !== 'stretch') until = Math.max(until, time + 1.2); else if (!walking && time > until) choose();
       const base = turn(yaw, eye); // how far to turn the head to face the visitor
-      if (near > 0 && !(walking && near < 0.3)) { wantY = clamp(base + Math.atan(mouse.x * 0.75), -1.25, 1.25); wantP = clamp(Math.atan(mouse.y * 0.6), -0.55, 0.5); wantR = clamp(mouse.x * -0.1, -0.22, 0.22); }
+      if (act === 'grump') { const t = time - petAt; wantY = clamp(base + (t > 1.1 ? (base > 0 ? -1 : 1) * 0.75 : 0), -1.2, 1.2) + (t < 0.9 ? Math.sin(t * 24) * 0.2 * (1 - t / 0.9) : 0); wantP = t > 1.1 ? -0.12 : 0.08; wantR = 0.1; } // a shake of the head, then it looks away, offended
+      else if (near > 0 && act !== 'nap' && !(walking && near < 0.3)) { wantY = clamp(base + Math.atan(mouse.x * 0.75), -1.25, 1.25); wantP = clamp(Math.atan(mouse.y * 0.6), -0.55, 0.5); wantR = clamp(mouse.x * -0.1, -0.22, 0.22); }
       else if (walking) wantY = 0; else if (act === 'look' || act === 'watch' || act === 'lie') { wantY = clamp(base + look[0], -1.2, 1.2); wantP = -look[1] * 0.8; } else if (act === 'groom') { wantY = 0.18; wantP = 0.42 + Math.sin(time * 9) * 0.09; wantR = 0.12; } else if (act === 'nap') { wantY = 0.25; wantP = 0.3; wantR = 0.22; } else if (act === 'stretch') wantP = -0.25;
-      if (gape < 0.7) { wantP -= 0.32; wantY = clamp(base, -1.2, 1.2); wantR = 0; } if (happy > 0) { happy -= dt; wantR += Math.sin(time * 5) * 0.16; wantP = -0.1; wantY = clamp(base, -1.2, 1.2); }
+      if (gape < 0.7) { wantP -= act === 'grump' ? 0.12 : 0.32; wantY = clamp(base, -1.2, 1.2); wantR = 0; } if (happy > 0) { happy -= dt; wantR += Math.sin(time * 5) * 0.16; wantP = -0.1; wantY = clamp(base, -1.2, 1.2); }
       const e = 1 - Math.exp(-dt * 7); hy += (wantY - hy) * e; hr += (wantR - hr) * e; if (!walking) hp += (wantP - hp) * e;
-      lick = lerp(lick, act === 'groom' && !walking && happy <= 0 ? 1 : 0, Math.min(1, dt * 5)); flick = Math.max(0, flick - dt * 0.5); if (Math.random() < dt * 0.12) flick = 1; wag += dt * (1.6 + near * 3 + flick * 5 + (walking ? 1.5 : 0));
+      lick = lerp(lick, act === 'groom' && !walking && happy <= 0 ? 1 : act === 'grump' && cross > 1 ? Math.max(0, Math.sin((time - petAt) * 7)) * (time - petAt < 1.4) : 0, Math.min(1, dt * (act === 'grump' ? 14 : 5))); flick = Math.max(0, flick - dt * 0.5); if (Math.random() < dt * 0.12) flick = 1; wag += dt * (1.6 + near * 3 + flick * 5 + (walking ? 1.5 : 0));
       // eyes, ears and mouth
-      if (time > blink) blink = time + (Math.random() > 0.8 ? 0.34 : 2 + Math.random() * 3); const left = blink - time, asleep = act === 'nap' && !near || happy > 0 || (act === 'groom' && lick > 0.7), lid = asleep ? 0 : left < 0.18 ? Math.abs(left - 0.09) / 0.09 : 1;
-      for (const y of eyes) { y.open.visible = lid > 0.12; y.shut.visible = !y.open.visible; y.open.scale.y = Math.max(0.12, lid); y.pupil.position.x = clamp((wantY - hy) * 0.012, -0.006, 0.006); y.pupil.scale.x = lerp(y.pupil.scale.x, near > 0.1 ? 1.35 : 1, e); }
-      if (time > twitch) twitch = time + 1.5 + Math.random() * 4; const tw = Math.max(0, 0.25 - (twitch - time)) * Math.sin(time * 60); ears.forEach((r, i) => { const s = i ? 1 : -1; r.rotation.set(near > 0 ? 0.12 : 0, 0, -s * (0.24 + (happy > 0 ? 0.3 : 0)) + (i ? tw : 0)); });
+      if (time > blink) blink = time + (Math.random() > 0.8 ? 0.34 : 2 + Math.random() * 3); const left = blink - time, asleep = act === 'nap' && (den || !near) || happy > 0 || (act === 'groom' && lick > 0.7), lid = asleep ? 0 : left < 0.18 ? Math.abs(left - 0.09) / 0.09 : act === 'grump' ? 0.42 : 1;
+      for (const y of eyes) { y.open.rotation.z = act === 'grump' ? (y === eyes[0] ? -0.35 : 0.35) : 0; y.open.visible = lid > 0.12; y.shut.visible = !y.open.visible; y.open.scale.y = Math.max(0.12, lid); y.pupil.position.x = clamp((wantY - hy) * 0.012, -0.006, 0.006); y.pupil.scale.x = lerp(y.pupil.scale.x, near > 0.1 ? 1.35 : 1, e); }
+      if (time > twitch) twitch = time + 1.5 + Math.random() * 4; const tw = Math.max(0, 0.25 - (twitch - time)) * Math.sin(time * 60); ears.forEach((r, i) => { const s = i ? 1 : -1; const back = act === 'grump' ? 1 : 0; r.rotation.set(back ? -0.5 : near > 0 && !den ? 0.12 : 0, 0, -s * (0.24 + (happy > 0 ? 0.3 : 0) + back * 0.62) + (i ? tw : 0)); });
       gape += dt; const m = gape < 0.55 ? Math.sin((gape / 0.55) * Math.PI) ** 0.7 : 0; mouth.scale.set(0.85, 0.12 + m * 1.05, 0.55); mouth.visible = m > 0.03; hop += dt; root.position.y = hop < 0.32 ? Math.sin((hop / 0.32) * Math.PI) * 0.05 : 0;
       draw();
     },

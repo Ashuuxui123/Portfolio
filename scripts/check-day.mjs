@@ -19,9 +19,16 @@ const phone = async () => {
   const p = await page({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }); await p.tap('#daynight'); ok('phone: a tap brings the day', await reach(p, 1));
   for (let i = 0; i < 8; i++) { await p.evaluate((i) => room.go(i, true), i); await p.waitForTimeout(700); const hit = await p.evaluate(() => { const box = (e) => e.getBoundingClientRect(), d = box(document.querySelector('#daynight')); return [...document.querySelectorAll('#caption, #hi, #dots, #more, #keys, #desk, #hots .main, .intro')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).filter((e) => { const r = box(e); return r.width && r.left < d.right - 1 && r.right > d.left + 1 && r.top < d.bottom - 1 && r.bottom > d.top + 1; }).map((e) => e.id || e.className); }); ok(`phone: nothing under the switch at stop ${i + 1}`, !hit.length, hit); }
 };
+const cat = async (o, name) => {
+  const p = await page(o), is = () => p.evaluate(() => room.cat.state), until = (f, a) => p.waitForFunction(f, a).then(() => true, () => false), says = () => p.textContent('#pet p'), hit = () => (o.hasTouch ? p.tap('#pet button') : p.click('#pet button'));
+  ok(`${name}: the cat arrives at night`, await until(() => room.cat.state.shown && !room.cat.state.walking)); await p.waitForTimeout(700); const home = (await is()).at; ok(`${name}: a quiet hint says it can be touched`, /me$/.test(await p.textContent('#pet small')) && await p.evaluate(() => document.querySelector('#pet small').classList.contains('on')));
+  await p.evaluate(() => { room.turn(true); }); ok(`${name}: by day it walks off and naps`, await until(() => room.cat.state.act === 'nap' && !room.cat.state.walking && room.day === 1)); const den = (await is()).at; ok(`${name}: somewhere else`, Math.hypot(den[0] - home[0], den[2] - home[2]) > 0.5, [home, den]);
+  await p.waitForTimeout(600); await hit(); await p.waitForTimeout(200); ok(`${name}: touching it wakes it, cross`, (await is()).act === 'grump' && /asleep/.test(await says()), [await is(), await says()]); await hit(); await p.waitForTimeout(100); await hit(); await p.waitForTimeout(100); ok(`${name}: keep going and it hisses`, /Hss/.test(await says()), await says()); ok(`${name}: then it sleeps again`, await until(() => room.cat.state.act === 'nap'));
+  await p.evaluate(() => { room.turn(false); }); ok(`${name}: at night it goes back`, await until((h) => !room.cat.state.walking && Math.hypot(room.cat.state.at[0] - h[0], room.cat.state.at[2] - h[2]) < 0.1, home), [home, await is()]); await p.context().close();
+};
 const rest = async () => {
   const p = await page({ viewport: { width: 600, height: 400 }, reducedMotion: 'reduce' }); await p.click('#daynight'); ok('reduced motion still fades, briefly', await reach(p, 1));
   const c = await b.newContext({ viewport: { width: 600, height: 400 } }), q = await c.newPage(); await q.route(/day.*\.txt/, (r) => r.abort()); await q.goto(`${url}?dpr=.2&nointro`); await q.waitForFunction(() => window.room); await q.click('#daynight'); ok('day works without its light file', await reach(q, 1));
 };
-await desktop(); await Promise.all([phone(), rest()]);
+await desktop(); await Promise.all([phone(), rest()]); await Promise.all([cat({ viewport: { width: 900, height: 560 } }, 'desktop'), cat({ viewport: { width: 412, height: 820 }, isMobile: true, hasTouch: true }, 'phone')]);
 ok('no page errors', !errs.length, errs); console.log(bad ? `${bad} failed` : 'all good'); await b.close(); process.exit(bad ? 1 : 0);

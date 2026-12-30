@@ -237,3 +237,7 @@ dialog { position: fixed; border: 0; padding: 0; color: inherit; max-width: none
 #dim.on { opacity: calc(1 - .86 * var(--day)); } #vignette { opacity: calc(1 - .8 * var(--day)); }
 #hero::before { content: ''; position: absolute; z-index: -1; inset: 50% auto auto 50%; width: min(1100px, 150vw); height: 660px; translate: -50% -50%; background: radial-gradient(closest-side, rgba(20, 16, 58, .66), rgba(20, 16, 58, .5) 45%, rgba(20, 16, 58, 0)); opacity: var(--day); }
 .glass { background-color: rgba(26, 18, 62, calc(.56 * var(--day))); }
+/* a quiet hint that the cat can be touched */
+#pet small { position: absolute; left: 0; top: 0; padding: 2px 9px; border-radius: 99px; background: rgba(22, 14, 48, .42); color: rgba(255, 255, 255, .86); font-size: 12.5px; line-height: 1.5; white-space: nowrap; opacity: 0; transition: opacity .5s; } #pet small.on { opacity: .9; } #pet button:hover ~ small.on { opacity: 1; }
+@media (max-width: 700px) { .intro { pointer-events: none; } } /* the cat naps beside these words, and a tap has to reach it */
+#pet { z-index: 1; } #pet p { background-color: rgba(22, 14, 48, .82); }
