@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "bake": "node scripts/bake.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs && node scripts/check-day.mjs"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^6.0.1",

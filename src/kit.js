@@ -6,6 +6,8 @@ import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js
 
 // How bright each lamp is right now, 0 to 1. x: room at night, y: desk lamp, z: floor lamp.
 export const light = { value: new THREE.Vector3(1, 1, 1) };
+// How the room itself is lit. x: bounced night light, y: bounced daylight, z: how strongly paper, neon and bulbs glow by themselves.
+export const sky = { value: new THREE.Vector3(1, 0, 1) };
 export const wire = { value: 0 }; // how bright that drawing is
 export const wave = { value: 99 }; // radius of the line drawing that spreads from the monitor while loading
 export const flatLight = { value: 0 }; // only used before the light bake exists
@@ -19,9 +21,9 @@ export const flatLight = { value: 0 }; // only used before the light bake exists
 export function patch(m, layer = 0) { // layer: which lamp makes this material glow, 0 the room, 1 desk lamp, 2 floor lamp
   const own = { value: new THREE.Vector3(+(layer === 0), +(layer === 1), +(layer === 2)) };
   m.onBeforeCompile = (s) => {
-    s.uniforms.uLight = light; s.uniforms.uFlat = flatLight; s.uniforms.uOwn = own;
-    s.vertexShader = `attribute vec3 bakeA; attribute vec3 bakeB; attribute vec3 bakeC; uniform vec3 uLight; uniform float uFlat; varying vec3 vBake;\n${s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvBake = 4. * (bakeA * bakeA * uLight.x + bakeB * bakeB * uLight.y + bakeC * bakeC * uLight.z) + uFlat;')}`;
-    s.fragmentShader = `varying vec3 vBake; uniform vec3 uLight; uniform vec3 uOwn;\n${s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= dot(uLight, uOwn);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += vBake * diffuseColor.rgb;')}`;
+    s.uniforms.uLight = light; s.uniforms.uSky = sky; s.uniforms.uFlat = flatLight; s.uniforms.uOwn = own;
+    s.vertexShader = `attribute vec3 bakeA; attribute vec3 bakeB; attribute vec3 bakeC; attribute vec3 bakeD; uniform vec3 uLight; uniform vec3 uSky; uniform float uFlat; varying vec3 vBake;\n${s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvBake = 4. * ((bakeA * bakeA * uSky.x + bakeD * bakeD * uSky.y) * uLight.x + bakeB * bakeB * uLight.y + bakeC * bakeC * uLight.z) + uFlat;')}`;
+    s.fragmentShader = `varying vec3 vBake; uniform vec3 uLight; uniform vec3 uSky; uniform vec3 uOwn;\n${s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= dot(uLight * vec3(uSky.z, 1., 1.), uOwn);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += vBake * diffuseColor.rgb;')}`;
   };
   m.customProgramCacheKey = () => 'baked';
   return m;

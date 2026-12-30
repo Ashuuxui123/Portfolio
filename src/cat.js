@@ -51,7 +51,7 @@ export function makeCat(scene) {
   const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'), sg = sx.createRadialGradient(64, 64, 4, 64, 64, 62); sg.addColorStop(0, 'rgba(4,2,14,.72)'); sg.addColorStop(0.5, 'rgba(4,2,14,.42)'); sg.addColorStop(1, 'rgba(4,2,14,0)'); sx.fillStyle = sg; sx.fillRect(0, 0, 128, 128);
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.004; root.add(shade);
   // The stored soft light covers only what stands still, so the cat gets one even amount of it.
-  root.traverse((o) => { if (!o.isMesh || o === shade) return; const n = o.geometry.attributes.position.count; for (const [k, c] of [['A', [74, 66, 104]], ['B', [16, 11, 6]], ['C', [104, 78, 48]]]) { const a = new Uint8Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = c[i % 3]; o.geometry.setAttribute(`bake${k}`, new THREE.BufferAttribute(a, 3, true)); } });
+  root.traverse((o) => { if (!o.isMesh || o === shade) return; const n = o.geometry.attributes.position.count; for (const [k, c] of [['A', [74, 66, 104]], ['B', [16, 11, 6]], ['C', [104, 78, 48]], ['D', [148, 146, 144]]]) { const a = new Uint8Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = c[i % 3]; o.geometry.setAttribute(`bake${k}`, new THREE.BufferAttribute(a, 3, true)); } });
 
   // ---------- how it moves ----------
   const v3 = (a) => new V(...a), copy = (p) => ({ hip: v3(p.hip), chest: v3(p.chest), head: v3(p.head), fat: p.fat, thigh: p.thigh, paws: p.paws.map(v3), tail: p.tail.map(v3) }), now = copy(POSES.walk);

@@ -15,7 +15,9 @@ All text is in `src/content.js`, and the projects are in `src/projects.js`. Add 
 ## How it is made
 The music is `public/music/track.mp3`: "Spring At Last" by HoliznaCC0, [CC0 1.0](https://freemusicarchive.org/music/holiznacc0/spring-at-last-lofi-tape/spring-at-last/), compressed to 128 kbps. The site works without that file, and picks it up on the next build when it is there. This repository is public, so only add a track whose licence allows sharing the file, such as CC0. `src/audio.js` loads and loops it at medium volume. The loader runs first, alone, and fetches the track too. When it is done the visitor picks "With music" or "Without music", and only then does the opening play. The sound button changes it later.
 Every object is modelled in code (`src/room.js`) and every picture is drawn in code (`src/art.js`), so there are no model files.
-Soft light is calculated once and stored in `src/light.txt`. After moving furniture, lights or changing room colours, run `npm run dev` and, in a second terminal, `npm run bake`.
+Soft light is calculated once and stored in `src/light.txt`. After moving furniture, lights or changing room colours, run `npm run dev` and, in a second terminal, `npm run bake` for the night and `npm run bake 64 noon` for the day, which goes to `src/day.txt`.
+
+The switch at the bottom changes night to day. One number, 0 for night and 1 for day, drives all of it: the sky, clouds, birds and the sleeping person in `src/day.js`, the moon and sun light in `src/lights.js`. `DAWN` in `src/main.js` is how many seconds the change takes. Add `?day` to the address to open in daytime.
 `npm run check` walks through the built site like a visitor (start `npm run preview` first; needs Chrome).
 
 Speed: `PACE` at the top of `src/main.js` (0.9; 1 is 2.4 seconds a move, higher is faster).

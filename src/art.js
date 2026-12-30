@@ -34,15 +34,28 @@ export const rug = () => canvas(1536, 1536, (x, w) => {
 });
 
 // Outside: a moonlit city in three layers, so it shifts as the camera moves.
+// Night and day are painted as separate layers, so the moon can set and the sun can rise behind the same city.
 export const sky = () => canvas(2048, 1356, (x, w, h) => {
   const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#050f48'); g.addColorStop(0.3, '#0a1c66'); g.addColorStop(0.55, '#1b4590'); g.addColorStop(1, '#3570b4'); x.fillStyle = g; x.fillRect(0, 0, w, h);
   for (let i = 0; i < 120; i++) { x.fillStyle = `rgba(200,225,255,${0.3 + rnd() * 0.6})`; dot(x, rnd() * w, rnd() * h * 0.6, 0.8 + rnd() * 2.2); }
-  const mx = w * 0.454, my = h * 0.455, m = x.createRadialGradient(mx, my, 40, mx, my, 330); m.addColorStop(0, 'rgba(255,240,205,.8)'); m.addColorStop(0.25, 'rgba(200,215,240,.3)'); m.addColorStop(1, 'rgba(120,160,230,0)'); x.fillStyle = m; x.fillRect(0, 0, w, h);
+});
+export const moon = () => canvas(700, 700, (x, w) => {
+  const mx = w / 2, my = w / 2, m = x.createRadialGradient(mx, my, 40, mx, my, 330); m.addColorStop(0, 'rgba(255,240,205,.8)'); m.addColorStop(0.25, 'rgba(200,215,240,.3)'); m.addColorStop(1, 'rgba(120,160,230,0)'); x.fillStyle = m; x.fillRect(0, 0, w, w);
   x.fillStyle = '#fff2d2'; dot(x, mx, my, 66); x.fillStyle = 'rgba(214,190,150,.35)'; dot(x, mx - 22, my - 12, 17); dot(x, mx + 26, my + 18, 12); dot(x, mx + 6, my - 36, 8);
+});
+export const nightClouds = () => canvas(2048, 1356, (x, w, h) => {
   const cloud = (a, b, s, al) => { for (let i = 0; i < 26; i++) { const u = (i / 25 - 0.5) * 2, r = s * (0.24 + (1 - u * u) * 0.36) * (0.7 + rnd() * 0.5), px = a + u * s * 2.2, py = b - (1 - u * u) * s * 0.35 * rnd(); const q = x.createRadialGradient(px, py - r * 0.4, 0, px, py, r); q.addColorStop(0, `rgba(150,190,235,${al})`); q.addColorStop(0.75, `rgba(70,115,190,${al * 0.75})`); q.addColorStop(1, 'rgba(50,95,175,0)'); x.fillStyle = q; dot(x, px, py, r); } };
   for (const [a, b, s, o] of [[0.6, 0.43, 70, 0.55], [0.7, 0.55, 105, 0.6], [0.53, 0.54, 80, 0.5], [0.33, 0.52, 62, 0.45], [0.42, 0.6, 90, 0.4], [0.9, 0.42, 130, 0.45], [0.1, 0.46, 120, 0.45], [0.2, 0.62, 130, 0.45], [0.85, 0.66, 150, 0.5]]) cloud(w * a, h * b, s, o);
 });
-export const city = (tone, tall, lit) => canvas(2048, 1024, (x, w, h) => { let a = -20; while (a < w) { const bw = 70 + rnd() * 120, bh = h * (tall * (0.45 + rnd() * 0.55)), t = h - bh; const g = x.createLinearGradient(a, 0, a + bw, 0); g.addColorStop(0, tone[0]); g.addColorStop(0.74, tone[0]); g.addColorStop(0.75, tone[1]); x.fillStyle = g; x.fillRect(a, t, bw, bh); if (rnd() > 0.55) { x.fillRect(a + bw * 0.25, t - 26, bw * 0.5, 28); x.fillRect(a + bw * 0.48, t - 90, 4, 66); x.fillStyle = '#ff9a6b'; dot(x, a + bw * 0.48 + 2, t - 92, 4); } for (let u = a + 11; u < a + bw - 14; u += 17) for (let v = t + 16; v < h; v += 26) if (rnd() < lit) { x.fillStyle = rnd() > 0.25 ? '#f3b45c' : '#9ec6ff'; x.fillRect(u, v, 7, 11); } a += bw + rnd() * 34 - 6; } });
+// One skyline, painted twice: at night with lit windows, and by day in pale haze. `.day` on the canvas is the second one.
+export const city = (tone, tall, lit, day) => { const twin = canvas(1024, 512, (y) => { y.scale(0.5, 0.5); }), y = twin.getContext('2d'); const c = canvas(2048, 1024, (x, w, h) => { let a = -20; while (a < w) { const bw = 70 + rnd() * 120, bh = h * (tall * (0.45 + rnd() * 0.55)), t = h - bh; const face = (q, [p, r]) => { const g = q.createLinearGradient(a, 0, a + bw, 0); g.addColorStop(0, p); g.addColorStop(0.74, p); g.addColorStop(0.75, r); q.fillStyle = g; q.fillRect(a, t, bw, bh); }; face(x, tone); face(y, day); if (rnd() > 0.55) { for (const q of [x, y]) { q.fillRect(a + bw * 0.25, t - 26, bw * 0.5, 28); q.fillRect(a + bw * 0.48, t - 90, 4, 66); } x.fillStyle = '#ff9a6b'; dot(x, a + bw * 0.48 + 2, t - 92, 4); } for (let u = a + 11; u < a + bw - 14; u += 17) for (let v = t + 16; v < h; v += 26) { const on = rnd() < lit; y.fillStyle = on ? 'rgba(255,255,255,.55)' : 'rgba(40,80,140,.16)'; y.fillRect(u, v, 7, 11); if (on) { x.fillStyle = rnd() > 0.25 ? '#f3b45c' : '#9ec6ff'; x.fillRect(u, v, 7, 11); } } a += bw + rnd() * 34 - 6; } }); c.day = twin; return c; };
+export const fade = (stops) => canvas(8, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); for (const [at, c] of stops) g.addColorStop(at, c); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+export const sun = () => canvas(512, 512, (x) => { const g = x.createRadialGradient(256, 256, 0, 256, 256, 256); for (const [a, c] of [[0, 'rgba(255,253,236,1)'], [0.17, 'rgba(255,250,222,1)'], [0.2, 'rgba(255,238,178,.72)'], [0.42, 'rgba(255,232,176,.26)'], [1, 'rgba(255,236,190,0)']]) g.addColorStop(a, c); x.fillStyle = g; x.fillRect(0, 0, 512, 512); });
+export const cumulus = (seed) => canvas(768, 384, (x, w, h) => { // a heaped cloud: blue-grey underneath, white on top
+  let s = seed; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, puffs = [];
+  for (let i = 0; i < 34; i++) { const u = (i / 33) * 2 - 1, k = 1 - u * u; puffs.push([w / 2 + u * w * 0.37, h * 0.7 - k * h * 0.36 * r(), h * (0.09 + 0.17 * k * (0.6 + 0.4 * r()))]); }
+  for (const [dy, col, a] of [[14, '176,203,232', 0.75], [0, '236,244,252', 0.8], [-12, '255,255,255', 0.85]]) for (const [px, py, R] of puffs) { const q = R * (dy < 0 ? 0.8 : 1), g = x.createRadialGradient(px, py + dy, 0, px, py + dy, q); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.62, `rgba(${col},${a * 0.8})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; dot(x, px, py + dy, q); }
+});
 
 // Thirty-two book spines on one sheet.
 const words = ['LAYOUT', 'COLOUR', 'CURVES', 'SPACE', 'PLAY', 'TOOLS', 'GRIDS', 'RHYTHM', 'STATES', 'PAPER', 'SIGNS', 'NIGHT', 'ATLAS', 'MAKERS', 'LIGHT', 'QUIET', 'SCALE', 'TOUCH', 'PATTERN', 'DETAIL', 'WINDOWS', 'NUMBERS', 'EASING', 'CRAFT', 'MARGINS', 'FIELD', 'OBJECTS', 'SHADOW', 'MOTIF', 'STUDIO', 'LETTERS', 'COMET'];

@@ -5,7 +5,8 @@ import gsap from 'gsap';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as content from './content.js';
 import { buildRoom } from './room.js';
-import { addLights } from './lights.js';
+import { addLights, daylight, shutters } from './lights.js';
+import { makeDay } from './day.js';
 import { light, wave, wire, flatLight, patch } from './kit.js';
 import * as art from './art.js';
 import { makeGame, GAME } from './game.js';
@@ -64,22 +65,28 @@ async function start() {
   O.shade.side = THREE.DoubleSide;
   const lamps = addLights(scene, small);
   if (import.meta.env.DEV && query.has('bake')) return (await import('./bake.js')).bake(R, lamps, scene, +query.get('bake'), +query.get('of'));
-  step(0.45); await loadLight(); step(0.65);
+  shutters(scene); step(0.45); await loadLight(); step(0.65);
 
   async function loadLight() {
-    const url = Object.values(import.meta.glob('./light.txt', { query: '?url', import: 'default', eager: true }))[0];
-    const total = R.meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0); let raw = null;
+    const n = R.meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0), raw = query.has('nobake') ? null : await baked('./light.txt', n * 9);
+    if (raw) return spread(raw, 'ABC', n);
+    flatLight.value = 0.16; for (const m of R.meshes) for (const k of 'ABC') m.geometry.setAttribute(`bake${k}`, new THREE.BufferAttribute(new Uint8Array(m.geometry.attributes.position.count * 3), 3, true));
+  }
+  async function baked(file, size) {
+    const url = import.meta.glob(['./light.txt', './day.txt'], { query: '?url', import: 'default', eager: true })[file]; let raw = null;
     // A request that hangs would leave the loader up for good, so it gets a time limit and one more try.
-    const get = (ms) => fetch(url, { signal: AbortSignal.timeout(ms) }).then((r) => r.text());
-    try { if (url && !query.has('nobake')) raw = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(await get(12000).catch(() => get(25000))), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { /* flat light instead */ }
-    if (!raw || raw.length !== total * 9) { if (raw) console.warn('light.txt is out of date. Run: npm run bake'); flatLight.value = 0.16; for (const m of R.meshes) for (const k of 'ABC') m.geometry.setAttribute(`bake${k}`, new THREE.BufferAttribute(new Uint8Array(m.geometry.attributes.position.count * 3), 3, true)); return; }
-    for (let c = 0; c < 9; c++) for (let i = 1, o = c * total; i < total; i++) raw[o + i] = (raw[o + i] + raw[o + i - 1]) & 255;
-    let at = 0; for (const m of R.meshes) { const n = m.geometry.attributes.position.count; for (let l = 0; l < 3; l++) { const a = new Uint8Array(n * 3); for (let c = 0; c < 3; c++) { const o = (l * 3 + c) * total + at; for (let i = 0; i < n; i++) a[i * 3 + c] = raw[o + i]; } m.geometry.setAttribute(`bake${'ABC'[l]}`, new THREE.BufferAttribute(a, 3, true)); } at += n; }
+    const get = (ms) => fetch(url, { signal: AbortSignal.timeout(ms) }).then((r) => { if (!r.ok) throw r.status; return r.text(); });
+    try { raw = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(await get(12000).catch(() => get(25000))), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { return null; }
+    if (raw.length !== size) { console.warn(`${file} is out of date. Run: npm run bake`); return null; } return raw;
+  }
+  function spread(raw, layers, total) { // hand every mesh its own share of the stored light
+    for (let c = 0; c < layers.length * 3; c++) for (let i = 1, o = c * total; i < total; i++) raw[o + i] = (raw[o + i] + raw[o + i - 1]) & 255;
+    let at = 0; for (const m of R.meshes) { const n = m.geometry.attributes.position.count; for (let l = 0; l < layers.length; l++) { const a = new Uint8Array(n * 3); for (let c = 0; c < 3; c++) { const o = (l * 3 + c) * total + at; for (let i = 0; i < n; i++) a[i * 3 + c] = raw[o + i]; } m.geometry.setAttribute(`bake${layers[l]}`, new THREE.BufferAttribute(a, 3, true)); } at += n; }
+    // The poster's many small corners each stored their own bounced light, which showed as patches. One average keeps the paper even.
+    for (const k of layers) { const a = O.sheet.geometry.attributes[`bake${k}`]; for (let c = 0; c < 3; c++) { let t = 0; for (let i = 0; i < a.count; i++) t += a.array[i * 3 + c]; t /= a.count; if (k === 'D') t *= 0.62; /* full daylight washed out the small print */ for (let i = 0; i < a.count; i++) a.array[i * 3 + c] = t; } }
   }
 
   // Three switches: the night itself, the desk lamp and the floor lamp. Everything that glows follows one of them.
-  // The poster's many small corners each stored their own bounced light, which showed as patches. One average keeps the paper even.
-  for (const k of 'ABC') { const a = O.sheet.geometry.attributes[`bake${k}`]; if (!a) continue; for (let c = 0; c < 3; c++) { let t = 0; for (let i = 0; i < a.count; i++) t += a.array[i * 3 + c]; t /= a.count; for (let i = 0; i < a.count; i++) a.array[i * 3 + c] = t; } a.needsUpdate = true; }
   { // Phones: the photo strip does not fit beside the poster, so the same photos hang in a row below it.
     const g = new THREE.Group(), pic = art.tex(art.row(content.photos)), m = patch(new THREE.MeshStandardMaterial({ map: pic, emissiveMap: pic, emissive: '#ffffff', emissiveIntensity: 0.42, roughness: 0.85 }));
     g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.184), m)); for (const [x, a] of [[-0.33, 0.75], [0.33, -0.7]]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.026), patch(new THREE.MeshStandardMaterial({ color: '#e9d9b8', emissive: '#e9d9b8', emissiveIntensity: 0.2 }))); t.position.set(x, 0.086, 0.003); t.rotation.z = a; g.add(t); }
@@ -88,11 +95,24 @@ async function start() {
   }
   const sw = { x: 1, y: 1, z: 0, screen: 1, string: 1 }, screenOn = O.screenMat.color, dusk = [];
   O.outside.traverse((o) => o.isMesh && dusk.push(o.material.color));
+  const day = makeDay(O), sunUp = { v: 0 }; daylight(lamps, 0); // 0 is night, 1 is day, and the button at the bottom moves it slowly from one to the other
   // sw is how bright each light is. z, the floor lamp, stays off until a visitor pulls its cord.
   function lit() {
-    light.value.set(sw.x, sw.y, sw.z); lamps.forEach((l) => { l.intensity = l.userData.full * [sw.x, sw.y, sw.z][l.userData.layer]; });
-    R.glows.forEach((g) => { g.material.opacity = g.userData.op * (g.userData.n >= 0 ? Math.min(1, Math.max(0, sw.string * 24 - g.userData.n)) : sw[g.userData.layer] ?? 1); }); dusk.forEach((c) => c.setScalar(sw.x)); O.pageMats.forEach((m) => { m.emissiveIntensity = (0.5 - 0.42 * Math.min(1, sw.z)) * sw.x; }); /* the open book stays readable with the lamp off */ screenOn.setScalar(sw.screen); O.game.mat.color.setScalar(sw.screen); scene.environmentIntensity = 0.1 * sw.x; busy(100);
+    const calm = 1 - 0.72 * day.v; light.value.set(sw.x, sw.y * calm, sw.z); lamps.forEach((l) => { l.intensity = l.userData.now * [sw.x, sw.y, sw.z][l.userData.layer]; });
+    R.glows.forEach((g) => { g.material.opacity = calm * g.userData.op * (g.userData.n >= 0 ? Math.min(1, Math.max(0, sw.string * 24 - g.userData.n)) : sw[g.userData.layer] ?? 1); }); dusk.forEach((c) => c.setScalar(sw.x)); O.pageMats.forEach((m) => { m.emissiveIntensity = (0.5 - 0.42 * Math.min(1, sw.z)) * sw.x * calm; }); /* the open book stays readable with the lamp off */ screenOn.setScalar(sw.screen); O.game.mat.color.setScalar(sw.screen); scene.environmentIntensity = (0.1 + 0.12 * day.v) * sw.x; busy(100);
   }
+
+  // ---------- day and night ----------
+  const sunButton = $('#daynight'), DAWN = 7; let dayLight = null, turning = null; // DAWN: seconds from full night to full day
+  function sunTo(v) { sunUp.v = v; day.set(v); daylight(lamps, v); root.style.setProperty('--day', (Math.round(v * 50) / 50).toString()); lit(); }
+  // The daylight file is only fetched once the room is up, so it never slows the loader.
+  const fetchDay = () => (dayLight ??= (async () => { const n = R.meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0), raw = await baked('./day.txt', n * 3); if (raw) spread(raw, 'D', n); else for (const m of R.meshes) m.geometry.setAttribute('bakeD', new THREE.BufferAttribute(new Uint8Array(m.geometry.attributes.position.count * 3).fill(112), 3, true)); })());
+  async function turn(toDay) {
+    sunButton.setAttribute('aria-checked', toDay); await fetchDay(); if ((sunButton.getAttribute('aria-checked') === 'true') !== toDay) return; // pressed again while loading
+    turning?.kill(); const to = +toDay, time = (still ? 1.2 : DAWN) * Math.max(0.25, Math.abs(to - sunUp.v)); [6, 7].forEach((i) => { lamps[i].shadow.autoUpdate = false; }); // only the sun's shadow moves all the way; the lamps catch up at the end
+    turning = gsap.to(sunUp, { v: to, duration: time, ease: 'sine.inOut', onUpdate() { sunTo(sunUp.v); reshadow(120); }, onComplete() { turning = null; [6, 7].forEach((i) => { lamps[i].shadow.autoUpdate = true; }); sunTo(to); reshadow(300); } });
+  }
+  sunButton.addEventListener('click', () => { chirp(); turn(sunButton.getAttribute('aria-checked') !== 'true'); });
 
   // ---------- camera stops ----------
   // t: what to look at. d: direction from there to the camera. w, h: how much must fit. x: where it sits across the screen.
@@ -161,7 +181,7 @@ async function start() {
     if (now - mouse.at > 1500) mouse.x = mouse.y = 0; // drift back to the middle when the mouse rests
     mouse.sx += (mouse.x - mouse.sx) * ease; mouse.sy += (mouse.y - mouse.sy) * ease; if (Math.abs(mouse.x - mouse.sx) + Math.abs(mouse.y - mouse.sy) > 0.002) busy(60);
     placeCamera();
-    if (!still) { const t = now / 1000; O.head.rotation.z = Math.sin(t * 1.9) * 0.035; O.head.rotation.x = Math.sin(t * 3.8) * 0.02; O.hands.forEach((h, i) => { h.position.y = 0.855 + Math.max(0, Math.sin(t * 9 + i * 2.1)) * 0.009 * (Math.sin(t * 0.7) > -0.3); }); O.cord.rotation.z = Math.sin(t * 1.1) * 0.03; }
+    day.tick(now / 1000, dt / 1000, still); if (!still) O.cord.rotation.z = Math.sin(now / 1000 * 1.1) * 0.03;
     if (id() === 'shelf' && !flying || id() === 'about') liven(now / 1000, dt / 1000);
     if (now < shadowUntil) renderer.shadowMap.needsUpdate = true;
     if (id() === 'say-hi' || !still && now - drawn > 480 || !drawn) { drawn = now; game.tick(dt); const c = O.game.ctx; c.setTransform(3, 0, 0, 3, 0, 0); game.draw(c, now); if (!sharp.classList.contains('on')) O.game.tex.needsUpdate = true; }
@@ -394,8 +414,8 @@ async function start() {
   function skip() { intro?.progress(1); }
   setBook(); resize(); const first = location.hash.length > 1; placeCamera(); renderer.shadowMap.needsUpdate = true; await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 10000))]); step(0.85);
   last = performance.now();
-  const hello = () => { $('#loading').classList.add('done'); root.classList.remove('intro-on'); $('#hero').classList.add('in'); };
-  const behind = document.querySelectorAll('main, #top, #dots, #hots, #pet'); if (gate) behind.forEach((x) => { x.inert = true; });
+  const hello = () => { $('#loading').classList.add('done'); root.classList.remove('intro-on'); $('#hero').classList.add('in'); setTimeout(fetchDay, 1500); if (query.has('day')) turn(true); };
+  const behind = document.querySelectorAll('main, #top, #dots, #hots, #pet, #daynight'); if (gate) behind.forEach((x) => { x.inert = true; });
   function enter(withMusic) { if (!gate) return; gate = false; behind.forEach((x) => { x.inert = false; }); choose(withMusic); $('#loading').classList.add('done'); if (intro) intro.play(); else { route(); hello(); } }
   document.querySelectorAll('.enter button').forEach((x) => x.addEventListener('click', () => enter(x.value === 'on')));
   if (first || still || query.has('nointro')) { lit(); requestAnimationFrame(frame); if (!gate) { route(); hello(); } }
@@ -411,6 +431,6 @@ async function start() {
       .to(sw, { screen: 1, duration: 0.9, ease: 'power2.out', onUpdate: lit }, 3.7).to(sw, { string: 1, duration: 0.9, ease: 'none', onUpdate: lit }, 6).to(sw, { x: 1, duration: 1.6, ease: 'sine.inOut', onUpdate: lit }, 6.7); flick('y', 4.6);
     intro.to(k, { cam: 1, duration: 8, ease: 'power2.inOut', onUpdate: () => { rig.p.lerpVectors(a, near.p, k.cam); rig.t.lerpVectors(ta, near.t, k.cam); dim.style.opacity = THREE.MathUtils.smoothstep(k.cam, 0.45, 1); } }, 0.3).to({}, { duration: 0.3 }, 8.3);
   }
-  window.room = { seek: (t) => { gate = false; behind.forEach((x) => { x.inert = false; }); $('#loading').classList.add('done'); intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, cat, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, gate, ratio, on: game.on }; } };
+  window.room = { dayTo: async (v) => { await fetchDay(); sunTo(v); reshadow(300); }, turn, get day() { return sunUp.v; }, seek: (t) => { gate = false; behind.forEach((x) => { x.inert = false; }); $('#loading').classList.add('done'); intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, cat, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, gate, ratio, on: game.on }; } };
   if (gate) { await song; step(1); await new Promise((r) => { const t = setInterval(() => shown > 0.99 && (clearInterval(t), r()), 50); }); await new Promise((r) => setTimeout(r, 250)); $('#loading').classList.add('ready'); }
 }
