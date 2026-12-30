@@ -27,6 +27,7 @@ $('.hello').textContent = site.hello; $('h1 span').textContent = site.name; $('.
 const pick = (el, label, color, delay) => { for (const k of ['sel', 'cur']) { const s = document.createElement('span'); s.className = k; s.setAttribute('aria-hidden', 'true'); s.style.cssText = `--c:${color};--d:${delay}s`; s.innerHTML = k === 'sel' ? '<svg><rect width="100%" height="100%" pathLength="100"/></svg><i></i><i></i><i></i><i></i>' : `<svg viewBox="0 0 18 18"><path d="M2 2l5.4 13.5 2.2-5.7 5.9-2.1z" fill="${color}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg><b>${esc(label)}</b>`; el.append(s); } };
 pick($('h1 span'), site.tag, '#5b93ff', 1.2); pick($('.role span'), site.role, '#ee7c4a', 5.7);
 if (site.resume) { $('#resume').href = site.resume; if (/^http/.test(site.resume)) { $('#resume').target = '_blank'; $('#resume').rel = 'noopener'; } else $('#resume').setAttribute('download', ''); }
+$('#home').textContent = site.name.split(' ')[0]; $('#home').setAttribute('aria-label', `${site.name.split(' ')[0]}, back to the first screen`);
 $('#dots').innerHTML = stops.map((s) => `<a href="#${s.id}" aria-label="${esc(s.nav)}"><span>${esc(s.nav)}</span></a>`).join('');
 const dots = [...document.querySelectorAll('#dots a')];
 
@@ -187,7 +188,7 @@ async function start() {
     i = THREE.MathUtils.clamp(i, 0, stops.length - 1); if (i === at) return; leave();
     const from = at, hop = from < 0 ? 0 : Math.abs(i - from); at = i; const s = stops[i];
     dots.forEach((a, k) => (k === i ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-    setHash(i ? `#${s.id}` : ''); $('#hero').classList.toggle('off', i !== 0); $('#dim').classList.toggle('on', i === 0);
+    setHash(i ? `#${s.id}` : ''); $('#hero').classList.toggle('off', i !== 0); $('#dim').classList.toggle('on', i === 0); $('#home').classList.toggle('on', i !== 0);
     if (i !== 0) clearTimeout(waiting);
     if (i > 0 && s.id === 'about') bookOut(true, instant);
     if (instant) { flight?.kill(); flying = false; Object.assign(rig, pose(s.id)); busy(300); return arrive(); }
