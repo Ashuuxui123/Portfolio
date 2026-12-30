@@ -68,7 +68,9 @@ async function start() {
   async function loadLight() {
     const url = Object.values(import.meta.glob('./light.txt', { query: '?url', import: 'default', eager: true }))[0];
     const total = R.meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0); let raw = null;
-    try { if (url && !query.has('nobake')) raw = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(await (await fetch(url)).text()), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { /* flat light instead */ }
+    // A request that hangs would leave the loader up for good, so it gets a time limit and one more try.
+    const get = (ms) => fetch(url, { signal: AbortSignal.timeout(ms) }).then((r) => r.text());
+    try { if (url && !query.has('nobake')) raw = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(await get(12000).catch(() => get(25000))), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { /* flat light instead */ }
     if (!raw || raw.length !== total * 9) { if (raw) console.warn('light.txt is out of date. Run: npm run bake'); flatLight.value = 0.16; for (const m of R.meshes) for (const k of 'ABC') m.geometry.setAttribute(`bake${k}`, new THREE.BufferAttribute(new Uint8Array(m.geometry.attributes.position.count * 3), 3, true)); return; }
     for (let c = 0; c < 9; c++) for (let i = 1, o = c * total; i < total; i++) raw[o + i] = (raw[o + i] + raw[o + i - 1]) & 255;
     let at = 0; for (const m of R.meshes) { const n = m.geometry.attributes.position.count; for (let l = 0; l < 3; l++) { const a = new Uint8Array(n * 3); for (let c = 0; c < 3; c++) { const o = (l * 3 + c) * total + at; for (let i = 0; i < n; i++) a[i * 3 + c] = raw[o + i]; } m.geometry.setAttribute(`bake${'ABC'[l]}`, new THREE.BufferAttribute(a, 3, true)); } at += n; }
@@ -373,7 +375,7 @@ async function start() {
   function route() { const [h, sub] = location.hash.slice(1).split('/'), i = Math.max(0, stops.findIndex((s) => s.id === h)); go(i, true); if (h === 'work' && sub) folders.forEach((f, a) => f.projects.forEach((p, b) => { if (slug(p) === sub) { instantOpen = true; openFolder(a, b); instantOpen = false; study(); } })); return i; }
   addEventListener('hashchange', () => { if (gate) return; document.querySelectorAll('dialog[open]').forEach((d) => d.dispatchEvent(new Event('leave'))); route(); }); addEventListener('resize', resize);
   function skip() { intro?.progress(1); }
-  setBook(); resize(); const first = location.hash.length > 1; placeCamera(); renderer.shadowMap.needsUpdate = true; await renderer.compileAsync(scene, camera); step(0.85);
+  setBook(); resize(); const first = location.hash.length > 1; placeCamera(); renderer.shadowMap.needsUpdate = true; await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 10000))]); step(0.85);
   last = performance.now();
   const hello = () => { $('#loading').classList.add('done'); root.classList.remove('intro-on'); $('#hero').classList.add('in'); };
   const behind = document.querySelectorAll('main, #top, #dots, #hots'); if (gate) behind.forEach((x) => { x.inert = true; });
