@@ -21,3 +21,5 @@ Soft light is calculated once and stored in `src/light.txt`. After moving furnit
 Speed: `PACE` at the top of `src/main.js` (0.9; 1 is 2.4 seconds a move, higher is faster).
 
 The nine interactions run live in their project pages. Their code is in `src/effects`, copied from the "Ashutosh Portfolio" Framer project (compiled there, then formatted). `play.js` shows them, `specs.js` holds the starting values and slider ranges, and their pictures are in `public/effects`. React is only downloaded when an interaction is opened.
+
+The cat on the first screen is `src/cat.js`: its poses, colours and habits are all in that file, and where it sits is `spot` in `src/main.js`. It needs no light bake. Its sounds are real recordings, both CC0: `public/sounds/meow.mp3` is ["Meow"](https://opengameart.org/content/meow) by IgnasD and `purr.mp3` is from ["Cat Purr/Meow"](https://opengameart.org/content/cat-purr-meow) by Kerzoven. They stay silent for a visitor who chose no music.

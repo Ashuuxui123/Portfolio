@@ -11,7 +11,8 @@ import * as art from './art.js';
 import { makeGame, GAME } from './game.js';
 import { openStudy, openPaper, openReader } from './overlays.js';
 import { esc, rich, tag, hit as external } from './text.js';
-import { chirp, level } from './audio.js';
+import { chirp, clip, level } from './audio.js';
+import { makeCat } from './cat.js';
 import { choose, music } from './sound.js';
 const PACE = 0.9; // how fast the camera moves between sections: 1 is 2.4 seconds a move, 0.9 is 2.7
 
@@ -121,6 +122,22 @@ async function start() {
     const c = camera.position, near = c.distanceTo(headAt) < 0.62 || (c.z < 1.75 && Math.abs(c.x - headAt.x) < 0.8 && c.y > 0.9); O.me.visible = O.chair.visible = !near;
   }
 
+  // ---------- the cat on the first screen ----------
+  const cat = makeCat(scene), petBox = $('#pet'), [petButton, petSays] = petBox.children, cp = new THREE.Vector3(), cq = new THREE.Vector3(), ptr = { x: 0, y: 0, at: -1e9 }; let catWait = 0, catHome = '';
+  // The floor under a point of the first screen, given as a share of its width and height.
+  function floorAt(fx, fy) { const c = camera.clone(), s = pose('welcome'); c.clearViewOffset(); c.position.copy(s.p); c.lookAt(s.t); c.updateMatrixWorld(); const d = cq.set(fx * 2 - 1, 1 - fy * 2, 0.5).unproject(c).sub(s.p), o = s.p.clone().addScaledVector(d, -s.p.y / d.y); return o.set(THREE.MathUtils.clamp(o.x, -3.0, 3), 0, Math.max(o.z, 1.6)); }
+  function liveCat(now, dt) {
+    const here = id() === 'welcome' && !root.classList.contains('intro-on'); if (!here || open) { petBox.hidden = true; return; }
+    const home = `${W}x${H}`, n = narrow(), spot = () => { const to = floorAt(n ? 0.17 : 0.125, n ? 0.93 : 0.85), e = pose('welcome').p; return [to, Math.atan2(e.x - to.x, e.z - to.z) + (n ? 0.3 : 0.38)]; };
+    if (!cat.root.visible) { catWait ||= now + 1400; if (now < catWait && !still) return; const [to, face] = spot(); if (still) cat.settle(to, face); else cat.enter(floorAt(n ? 0.02 : 0.3, n ? 1.2 : 1.16), to, face); catHome = home; } else if (home !== catHome) { catHome = home; cat.settle(...spot()); }
+    cp.copy(cat.head.position).applyMatrix4(cat.root.matrixWorld).project(camera); cq.copy(cat.root.position).project(camera); const hx = (cp.x + 1) / 2 * W, hy = (1 - cp.y) / 2 * H, fy = (1 - cq.y) / 2 * H, fx = (cq.x + 1) / 2 * W, tall = Math.max(40, cat.root.scale.x * 0.5 * H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(cat.root.position)));
+    const seen = now - ptr.at < 5000; if (!still) { cat.tick(dt, Math.atan2(camera.position.x - cat.root.position.x, camera.position.z - cat.root.position.z), seen ? { x: (ptr.x - hx) / tall, y: (ptr.y - hy) / tall } : null); if (cat.state.walking || cat.state.near > 0) busy(80); }
+    if (flying) { petBox.hidden = true; return; } petBox.hidden = false; const top = Math.min(hy, fy) - tall * 0.34, w = Math.max(48, tall * 1.05), h = Math.max(48, fy - top + tall * 0.1), mid = (hx + fx) / 2;
+    petButton.style.cssText = `width:${w.toFixed()}px;height:${h.toFixed()}px;transform:translate(${(mid - w / 2).toFixed(1)}px,${top.toFixed(1)}px)`; petSays.style.translate = `${Math.max(8, hx - petSays.offsetWidth / 2).toFixed(1)}px ${(top - 40).toFixed(1)}px`;
+  }
+  petButton.addEventListener('click', () => { const says = cat.pet(); petSays.textContent = says === 'purr' ? 'Purrrr ♥' : ['Meow!', 'Mew?', 'Meow meow!'][Math.floor(Math.random() * 3)]; clip(says, says === 'purr' ? 1 : 0.92 + Math.random() * 0.2); petSays.classList.add('on'); clearTimeout(petButton.off); petButton.off = setTimeout(() => petSays.classList.remove('on'), says === 'purr' ? 1900 : 1200); busy(2000); });
+  addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.at = performance.now(); }); addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; ptr.x = e.clientX; ptr.y = e.clientY; ptr.at = performance.now(); }); document.documentElement.addEventListener('pointerleave', () => { ptr.at = -1e9; });
+
   // ---------- real pages laid exactly over the screen and the open book ----------
   const mA = new THREE.Matrix4(), mB = new THREE.Matrix4();
   function pin(el, obj, pw, ph, ew, eh, off = [0, 0, 0]) {
@@ -151,7 +168,7 @@ async function start() {
     if (!sharp.hidden) pin(sharp, O.gameScreen, 0.133, 0.23, GAME.w, GAME.h);
     if (!desk.hidden && !desk.classList.contains('flat')) pin(desk, O.screen, 0.612, 0.361, art.DESK.w, art.DESK.h);
     if (!pages.hidden) pin(pages, O.book, 0.502, 0.314, 747, 467, [0, 0, 0.008]);
-    placeHots(); renderer.render(scene, camera);
+    liveCat(now, dt / 1000); placeHots(); renderer.render(scene, camera);
   }
   let drawn = 0;
   // The bookshelf stop: the robot looks around, blinks and wags its antenna, and the storybook glows in and out.
@@ -350,7 +367,7 @@ async function start() {
   // Swipes also work when they start on top of the words or the computer screen.
   let sx = null; desk.addEventListener('touchstart', (e) => { sx = e.target.closest('.tabs') ? null : e.touches[0].clientX; }, { passive: true });
   desk.addEventListener('touchend', (e) => { if (sx === null || flying) return; const d = e.changedTouches[0].clientX - sx, v = Math.abs(e.changedTouches[0].clientY - (sy ?? 0)); if (Math.abs(d) > 36 && Math.abs(d) > v) { if (open === 'window') deal(win.i + (d < 0 ? 1 : -1)); else if (!open) shift(d < 0 ? 1 : -1); } }, { passive: true });
-  let sy = null; for (const t of [$('#hero'), $('#desk'), $('#pages'), $('#hots'), caption]) { t.addEventListener('touchstart', (e) => { sy = e.touches[0].clientY; }, { passive: true }); t.addEventListener('touchend', (e) => { const d = e.changedTouches[0].clientY - sy; if (!open && !flying && Math.abs(d) > 36 && !(t === desk && sx !== null && Math.abs(e.changedTouches[0].clientX - sx) > Math.abs(d))) go(at + (d < 0 ? 1 : -1)); }, { passive: true }); }
+  let sy = null; for (const t of [$('#hero'), $('#desk'), $('#pages'), $('#hots'), petBox, caption]) { t.addEventListener('touchstart', (e) => { sy = e.touches[0].clientY; }, { passive: true }); t.addEventListener('touchend', (e) => { const d = e.changedTouches[0].clientY - sy; if (!open && !flying && Math.abs(d) > 36 && !(t === desk && sx !== null && Math.abs(e.changedTouches[0].clientX - sx) > Math.abs(d))) go(at + (d < 0 ? 1 : -1)); }, { passive: true }); }
 
   // ---------- scroll: one gesture, one stop ----------
   let sum = 0, lastWheel = 0, lastSize = 0, lastWas = 0, wait = 0; const locked = () => open || document.querySelector('dialog[open]');
@@ -378,7 +395,7 @@ async function start() {
   setBook(); resize(); const first = location.hash.length > 1; placeCamera(); renderer.shadowMap.needsUpdate = true; await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 10000))]); step(0.85);
   last = performance.now();
   const hello = () => { $('#loading').classList.add('done'); root.classList.remove('intro-on'); $('#hero').classList.add('in'); };
-  const behind = document.querySelectorAll('main, #top, #dots, #hots'); if (gate) behind.forEach((x) => { x.inert = true; });
+  const behind = document.querySelectorAll('main, #top, #dots, #hots, #pet'); if (gate) behind.forEach((x) => { x.inert = true; });
   function enter(withMusic) { if (!gate) return; gate = false; behind.forEach((x) => { x.inert = false; }); choose(withMusic); $('#loading').classList.add('done'); if (intro) intro.play(); else { route(); hello(); } }
   document.querySelectorAll('.enter button').forEach((x) => x.addEventListener('click', () => enter(x.value === 'on')));
   if (first || still || query.has('nointro')) { lit(); requestAnimationFrame(frame); if (!gate) { route(); hello(); } }
@@ -394,6 +411,6 @@ async function start() {
       .to(sw, { screen: 1, duration: 0.9, ease: 'power2.out', onUpdate: lit }, 3.7).to(sw, { string: 1, duration: 0.9, ease: 'none', onUpdate: lit }, 6).to(sw, { x: 1, duration: 1.6, ease: 'sine.inOut', onUpdate: lit }, 6.7); flick('y', 4.6);
     intro.to(k, { cam: 1, duration: 8, ease: 'power2.inOut', onUpdate: () => { rig.p.lerpVectors(a, near.p, k.cam); rig.t.lerpVectors(ta, near.t, k.cam); dim.style.opacity = THREE.MathUtils.smoothstep(k.cam, 0.45, 1); } }, 0.3).to({}, { duration: 0.3 }, 8.3);
   }
-  window.room = { seek: (t) => { gate = false; behind.forEach((x) => { x.inert = false; }); $('#loading').classList.add('done'); intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, gate, ratio, on: game.on }; } };
+  window.room = { seek: (t) => { gate = false; behind.forEach((x) => { x.inert = false; }); $('#loading').classList.add('done'); intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, cat, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, gate, ratio, on: game.on }; } };
   if (gate) { await song; step(1); await new Promise((r) => { const t = setInterval(() => shown > 0.99 && (clearInterval(t), r()), 50); }); await new Promise((r) => setTimeout(r, 250)); $('#loading').classList.add('ready'); }
 }

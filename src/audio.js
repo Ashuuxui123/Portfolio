@@ -17,5 +17,10 @@ function rest() { fade(0, 0.08); clearTimeout(go.stop); go.stop = setTimeout(() 
 export function setSound(v) { on = v; if (v && !ac) build(); if (ac) v ? go() : rest(); }
 export function setVolume(v) { volume = v; if (ac && on) fade(loud(), 0.03); }
 export function chirp(f = 620) { if (!on || !ac) return; note(f, ac.currentTime + 0.01, 0.16, 0.09); }
-export const level = () => (ac ? { on, running: ac.state, volume, gain: master.gain.value, track: track?.buffer?.duration || 0 } : { on, volume }); // used by the checks
+// Short recordings, such as the cat. Like every sound here, silent for a visitor who chose no music.
+const clips = {};
+export async function clip(name, rate = 1, vol = 1.8) {
+  if (!on || !ac) return; try { const buffer = await (clips[name] ||= fetch(`./sounds/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((a) => ac.decodeAudioData(a))); if (!on) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buffer; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g).connect(master); s.start(); clip.last = name; } catch { delete clips[name]; }
+}
+export const level = () => (ac ? { on, running: ac.state, volume, gain: master.gain.value, track: track?.buffer?.duration || 0, clip: clip.last } : { on, volume }); // used by the checks
 document.addEventListener('visibilitychange', () => { if (!ac || !on) return; document.hidden ? rest() : go(); }); // quiet in a background tab
