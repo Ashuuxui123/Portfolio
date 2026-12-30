@@ -15,8 +15,6 @@ const fade = (v, s) => { const g = master.gain, t = ac.currentTime; g.cancelSche
 function go() { clearTimeout(go.stop); ac.resume(); load(); fade(loud(), 0.25); }
 function rest() { fade(0, 0.08); clearTimeout(go.stop); go.stop = setTimeout(() => ac.suspend(), 500); } // pausing keeps its place in the track
 export function setSound(v) { on = v; if (v && !ac) build(); if (ac) v ? go() : rest(); }
-// Resolves to true when the browser lets sound start without a click. Blocked browsers leave resume() waiting, hence the time limit.
-export async function allowed() { if (!ac) build(); await Promise.race([ac.resume(), new Promise((r) => setTimeout(r, 1000))]).catch(() => {}); return ac.state === 'running'; }
 export function setVolume(v) { volume = v; if (ac && on) fade(loud(), 0.03); }
 export function chirp(f = 620) { if (!on || !ac) return; note(f, ac.currentTime + 0.01, 0.16, 0.09); }
 export const level = () => (ac ? { on, running: ac.state, volume, gain: master.gain.value, track: track?.buffer?.duration || 0 } : { on, volume }); // used by the checks
