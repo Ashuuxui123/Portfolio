@@ -12,7 +12,7 @@ import { makeGame, GAME } from './game.js';
 import { openStudy, openPaper, openReader } from './overlays.js';
 import { esc, rich, tag, hit as external } from './text.js';
 import { chirp, level } from './audio.js';
-import './sound.js';
+import { needsClick, startSound } from './sound.js';
 const PACE = 0.9; // how fast the camera moves between sections: 1 is 2.4 seconds a move, 0.9 is 2.7
 
 const { site, folders, stops, letters, notes, links, book } = content;
@@ -354,11 +354,11 @@ async function start() {
     if (locked() || e.ctrlKey) return; if (hi.contains(e.target) && hi.scrollHeight > hi.clientHeight + 2) return;
     const now = e.timeStamp, d = e.deltaY * (e.deltaMode ? 30 : 1), size = Math.abs(d), gap = now - lastWheel, push = size > lastSize * 1.6 + 8 || (size >= 50 && size >= lastSize); // a fresh push grows, leftover momentum only fades
     lastWas = lastSize; lastWheel = now; lastSize = size; if (gap > 200) sum = 0; if (flying && at >= 0 && !intro) { sum = 0; wait = Math.max(wait, now + 60); return; } if (now < wait || (wait && gap < (size < lastWas ? 500 : 200) && !push)) return;
-    wait = 0; sum += d; if (Math.abs(sum) < 20) return; const dir = Math.sign(sum); sum = 0; wait = now + 500; if (intro) return skip(); go(at + dir);
+    wait = 0; sum += d; if (Math.abs(sum) < 20) return; const dir = Math.sign(sum); sum = 0; wait = now + 500; if (gate) return; if (intro) return skip(); go(at + dir);
   }, { passive: true });
   const walk = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   addEventListener('keydown', (e) => {
-    if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key, onButton = e.target.closest?.('button, a'); if (intro) { if (/^(Arrow|Page| |Enter|Escape)/.test(k)) skip(); return; }
+    if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key, onButton = e.target.closest?.('button, a'); if (gate) { if (/^(Arrow|Page| |Enter)/.test(k)) { e.preventDefault(); enter(); } return; } if (intro) { if (/^(Arrow|Page| |Enter|Escape)/.test(k)) skip(); return; }
     if (k === 'Escape' && game.on) { game.stop(); keys.clear(); } else if (k === 'Escape' && open) shut(); else if (open === 'window' && /^Arrow(Left|Right)$/.test(k)) deal(win.i + (k === 'ArrowRight' ? 1 : -1)); else if (open === 'note' && /^Arrow(Left|Right)$/.test(k)) openNote(held.i + (k === 'ArrowRight' ? 1 : -1)); else if (open === 'letter' && /^Arrow(Left|Right)$/.test(k)) { const n = nth + (k === 'ArrowRight' ? 1 : -1); if (letters[n]) openLetter(n); } else if (open) return;
     else if (id() === 'say-hi' && k === 'Enter' && !onButton) game.act(); else if (id() === 'say-hi' && game.on && walk[k]) pad(walk[k], true);
     else if (flying) return; else if (id() === 'work' && /^Arrow(Left|Right)$/.test(k) && shift(k === 'ArrowRight' ? 1 : -1)) { /* the folders moved */ } else if (k === 'ArrowDown' || k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && !onButton)) go(at + 1); else if (k === 'ArrowUp' || k === 'ArrowLeft' || k === 'PageUp') go(at - 1); else if (k === 'Home') go(0); else if (k === 'End') go(stops.length - 1); else return; e.preventDefault();
@@ -367,14 +367,17 @@ async function start() {
   document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); if (intro) skip(); go(stops.findIndex((s) => s.id === a.hash.slice(1))); }); $('#explore').addEventListener('click', () => go(1)); $('#more').addEventListener('click', () => go(at + 1));
 
   // ---------- opening ----------
-  let intro = null;
+  let intro = null, gate = false; // the gate is the Enter button: its click lets the browser play the music
   function route() { const [h, sub] = location.hash.slice(1).split('/'), i = Math.max(0, stops.findIndex((s) => s.id === h)); go(i, true); if (h === 'work' && sub) folders.forEach((f, a) => f.projects.forEach((p, b) => { if (slug(p) === sub) { instantOpen = true; openFolder(a, b); instantOpen = false; study(); } })); return i; }
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach((d) => d.dispatchEvent(new Event('leave'))); route(); }); addEventListener('resize', resize);
   function skip() { intro?.progress(1); }
   setBook(); resize(); const first = location.hash.length > 1; placeCamera(); renderer.shadowMap.needsUpdate = true; await renderer.compileAsync(scene, camera); step(0.35);
   last = performance.now();
   const hello = () => { $('#loading').classList.add('done'); root.classList.remove('intro-on'); $('#hero').classList.add('in'); };
-  if (first || still || query.has('nointro')) { lit(); route(); requestAnimationFrame(frame); hello(); }
+  const opened = () => { if (!needsClick()) return hello(); gate = true; $('#loading').classList.add('ready'); };
+  function enter() { if (!gate) return; gate = false; startSound(); hello(); }
+  $('#loading').addEventListener('click', enter);
+  if (first || still || query.has('nointro')) { lit(); route(); requestAnimationFrame(frame); still && !first && !query.has('nointro') ? opened() : hello(); }
   else {
     // The opening, 8.6 seconds: the room is drawn in lines from the desk outward, the screen and lamps come on one by one, then night fills in.
     Object.assign(sw, { x: 0, y: 0, z: 0, screen: 0, string: 0 }); lit(); R.lines.visible = true; wave.value = 0; at = 0; dots[0].setAttribute('aria-current', 'true');
@@ -382,10 +385,10 @@ async function start() {
     // The person and the chair move, so they are not part of the room's drawing. They get their own lines, only for the opening.
     const own = []; for (const g of [O.chair, O.me, O.journey, O.strip, O.poster]) { const list = []; g.traverse((o) => o.isMesh && list.push(o)); for (const o of list) { if (['3a1a16', '54271d'].includes(o.material.color?.getHexString()) && o.geometry.attributes.position.count < 100) continue; /* the curls would be a white blob, so the hair is one simple ball */ const e = new THREE.EdgesGeometry(o.geometry, 16); const l = new THREE.LineSegments(e, R.lines.material); l.renderOrder = 9; o.add(l); own.push(l); } }
     const flick = (key, t) => intro.to(sw, { [key]: 0.7, duration: 0.06, onUpdate: lit }, t).to(sw, { [key]: 0.15, duration: 0.08, onUpdate: lit }, t + 0.08).to(sw, { [key]: 1, duration: 0.45, ease: 'power2.out', onUpdate: lit }, t + 0.18);
-    intro = gsap.timeline({ onUpdate: () => { step(0.35 + 0.65 * intro.progress()); busy(200); }, onComplete() { intro = null; Object.assign(sw, { x: 1, y: 1, screen: 1, string: 1 }); lit(); R.lines.visible = false; own.forEach((l) => { l.removeFromParent(); l.geometry.dispose(); }); wave.value = 99; Object.assign(rig, pose('welcome')); dim.style.opacity = ''; hello(); } });
+    intro = gsap.timeline({ onUpdate: () => { step(0.35 + 0.65 * intro.progress()); busy(200); }, onComplete() { intro = null; Object.assign(sw, { x: 1, y: 1, screen: 1, string: 1 }); lit(); R.lines.visible = false; own.forEach((l) => { l.removeFromParent(); l.geometry.dispose(); }); wave.value = 99; Object.assign(rig, pose('welcome')); dim.style.opacity = ''; opened(); } });
     intro.to(k, { scan: 1, duration: 3.6, ease: 'power1.out', onUpdate: () => { wave.value = k.scan * 8.4; wire.value = Math.min(1, k.scan / 0.06) * (1 - THREE.MathUtils.smoothstep(k.scan, 0.7, 1)); sw.x = 0.09 * k.scan ** 2; lit(); } }, 0)
       .to(sw, { screen: 1, duration: 0.9, ease: 'power2.out', onUpdate: lit }, 3.7).to(sw, { string: 1, duration: 0.9, ease: 'none', onUpdate: lit }, 6).to(sw, { x: 1, duration: 1.6, ease: 'sine.inOut', onUpdate: lit }, 6.7); flick('y', 4.6);
     intro.to(k, { cam: 1, duration: 8, ease: 'power2.inOut', onUpdate: () => { rig.p.lerpVectors(a, near.p, k.cam); rig.t.lerpVectors(ta, near.t, k.cam); dim.style.opacity = THREE.MathUtils.smoothstep(k.cam, 0.45, 1); } }, 0.3).to({}, { duration: 0.3 }, 8.3);
   }
-  window.room = { seek: (t) => { intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, ratio, on: game.on }; } };
+  window.room = { seek: (t) => { intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, gate, ratio, on: game.on }; } };
 }

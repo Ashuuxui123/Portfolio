@@ -152,6 +152,11 @@ dialog { position: fixed; border: 0; padding: 0; color: inherit; max-width: none
 
 #loading { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 15px; padding: 0 24px; text-align: center; font-size: 14px; letter-spacing: .015em; color: rgba(246, 234, 210, .88); text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 0 12px rgba(0, 0, 0, .9); transition: opacity .7s ease-out, visibility .7s; pointer-events: none; animation: fade .8s ease-out; } #loading.done { opacity: 0; visibility: hidden; }
 #loading > i { width: 150px; height: 1.5px; border-radius: 2px; background: rgba(243, 217, 164, .17); overflow: hidden; } #loading b { display: block; height: 100%; transform-origin: 0 0; scale: 0 1; background: rgba(243, 217, 164, .92); }
+/* the Enter button takes the place of the loading line once the room is ready */
+.enter { display: none; justify-items: center; gap: 14px; animation: enter .5s var(--ease); } @keyframes enter { from { opacity: 0; translate: 0 8px; } }
+.enter button { height: 52px; padding: 0 38px; border-radius: 99px; font-size: 16px; font-weight: 500; touch-action: manipulation; transition: background .2s, scale .16s ease-out; } .enter button:active { scale: .97; } .enter small { font-size: 13px; }
+#loading.ready { pointer-events: auto; cursor: pointer; } #loading.ready > :is(p, i) { display: none; } #loading.ready .enter { display: grid; } #loading.done { pointer-events: none; }
+@media (hover: hover) { .enter button:hover { background: rgba(255, 255, 255, .22); } } @media (prefers-reduced-motion: reduce) { .enter { animation: none; } }
 .intro-on #top { opacity: 0; pointer-events: none; } .intro-on #dim { transition: none; } #top, #dots { transition: opacity .6s; } #hero { transition: opacity .7s, visibility .7s; }
 .sheeted #top, .sheeted #dots { opacity: 0; pointer-events: none; }
 

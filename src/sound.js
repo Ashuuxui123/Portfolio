@@ -9,6 +9,8 @@ button.addEventListener('click', () => { asleep(); const on = !level().on; if (o
 slider.addEventListener('input', () => { setVolume(slider.value / 100); save(); paint(); if (touch || box.classList.contains('show')) flash(); }); slider.addEventListener('keydown', (e) => e.stopPropagation()); box.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 // Music is on by default, unless the visitor muted it on an earlier visit. It tries to start as soon as the page is seen; where the browser blocks that, it starts at the first click, tap or key anywhere.
 const starts = ['pointerup', 'keydown']; let waiting = false;
+export const needsClick = () => __HAS_TRACK__ && waiting; // music is wanted, but the browser needs a click first
+export function startSound() { if (!waiting) return; asleep(); setSound(true); paint(); }
 function wake(e) { if (box.contains(e.target)) return; asleep(); setSound(true); paint(); }
 async function tryNow() { if (document.hidden) return document.addEventListener('visibilitychange', tryNow, { once: true }); if (waiting && await allowed() && waiting) { asleep(); setSound(true); paint(); } }
 function asleep() { waiting = false; starts.forEach((n) => removeEventListener(n, wake)); }
