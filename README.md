@@ -13,7 +13,7 @@ All text is in `src/content.js`, and the projects are in `src/projects.js`. Add 
 - Projects: edit `src/projects.js`. Pictures are in `public/work`. Each project has its own link, such as `/#work/protium`.
 
 ## How it is made
-The music is `public/music/track.mp3`. The site works without that file, and picks it up on the next build when it is there. This repository is public, so only add a track whose licence allows sharing the file, such as CC0. `src/audio.js` loads and loops it at medium volume. It tries to start as soon as the site loads, and where the browser blocks that it starts at the visitor's first click, tap or key; a visitor who mutes it stays muted next time.
+The music is `public/music/track.mp3`: "Spring At Last" by HoliznaCC0, [CC0 1.0](https://freemusicarchive.org/music/holiznacc0/spring-at-last-lofi-tape/spring-at-last/), compressed to 128 kbps. The site works without that file, and picks it up on the next build when it is there. This repository is public, so only add a track whose licence allows sharing the file, such as CC0. `src/audio.js` loads and loops it at medium volume. It tries to start as soon as the site loads, and where the browser blocks that it starts at the visitor's first click, tap or key; a visitor who mutes it stays muted next time.
 Every object is modelled in code (`src/room.js`) and every picture is drawn in code (`src/art.js`), so there are no model files.
 Soft light is calculated once and stored in `src/light.txt`. After moving furniture, lights or changing room colours, run `npm run dev` and, in a second terminal, `npm run bake`.
 `npm run check` walks through the built site like a visitor (start `npm run preview` first; needs Chrome).

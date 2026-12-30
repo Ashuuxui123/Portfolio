@@ -12,4 +12,4 @@ const starts = ['pointerup', 'keydown']; let waiting = false;
 function wake(e) { if (box.contains(e.target)) return; asleep(); setSound(true); paint(); }
 async function tryNow() { if (document.hidden) return document.addEventListener('visibilitychange', tryNow, { once: true }); if (waiting && await allowed() && waiting) { asleep(); setSound(true); paint(); } }
 function asleep() { waiting = false; starts.forEach((n) => removeEventListener(n, wake)); }
-if (before.on !== false) { waiting = true; starts.forEach((n) => addEventListener(n, wake)); if (__HAS_TRACK__ && !navigator.connection?.saveData) setTimeout(() => fetchTrack().catch(() => {}), 4000); tryNow(); } before = null; paint();
+if (before.on !== false) { waiting = true; starts.forEach((n) => addEventListener(n, wake)); if (__HAS_TRACK__ && !navigator.connection?.saveData) setTimeout(() => level().on || fetchTrack().catch(() => {}), 4000); tryNow(); } before = null; paint();
