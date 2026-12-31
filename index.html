@@ -2,6 +2,28 @@
 <html lang="en" class="intro-on">
 <head>
 <meta charset="utf-8">
+<script>
+// The loader must never stay up for good. This runs before anything else and does not depend on any other file.
+// A publish deletes the previous build's files, so a page opened at that moment can ask for a script that is gone. Then the page is loaded afresh, twice at most.
+(function () {
+  var key = 'boot-tries', quiet = 0, limit = 30, over = false;
+  function tries(v) { try { if (v === undefined) return +sessionStorage.getItem(key) || 0; v ? sessionStorage.setItem(key, v) : sessionStorage.removeItem(key); return v; } catch (e) { return 9; } } // no storage: never reload by itself, it could go on forever
+  var boot = window.boot = {
+    beat: function () { quiet = 0; limit = 20; }, // the page is getting somewhere
+    ready: function () { over = true; tries(0); var m = document.getElementById('stuck'); if (m) m.remove(); },
+    again: function () { if (over || tries() !== 0) return false; tries(1); if (tries() !== 1) return false; over = true; setTimeout(function () { location.reload(); }, 800); return true; }, // one fresh load, if this visit has not had one
+    fail: function (why) {
+      if (over) return; over = true; console.warn('The page did not start:', why); var n = tries();
+      if (n < 2) { tries(n + 1); if (tries() === n + 1) { setTimeout(function () { location.reload(); }, 800 + n * 2500); return; } }
+      tries(0); var show = function () { var m = document.createElement('div'); m.id = 'stuck'; m.setAttribute('role', 'alert'); m.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px;text-align:center;background:#07060f;color:#f6ead2;font:400 17px/1.5 system-ui,sans-serif'; m.innerHTML = '<p style="margin:0">The room is taking too long to open.</p><button type="button" style="height:48px;padding:0 24px;border-radius:99px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font:inherit;cursor:pointer">Try again</button>'; m.lastChild.onclick = function () { location.reload(); }; document.body.appendChild(m); };
+      document.body ? show() : addEventListener('DOMContentLoaded', show);
+    }
+  };
+  addEventListener('error', function (e) { var t = e.target; if (t && t !== window && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) boot.fail(t.src || t.href); }, true);
+  // Counts seconds in which nothing happened. A busy phone that blocks for a while only counts as one, and a tab in the background does not count.
+  setInterval(function () { if (!over && document.visibilityState === 'visible' && ++quiet > limit) boot.fail('nothing happened for ' + limit + ' seconds'); }, 1000);
+})();
+</script>
 <title>Ashutosh Ramteke, design engineer</title>
 <meta name="claude:search" content="A design engineer's portfolio set in one cosy 3D room at night. Each scroll flies the camera to the next of eight stops: a computer with project folders and case studies, a journey poster, a notice board, a bookshelf, a book, letters and a handheld game. Interactive 3D portfolio website.">
 <meta name="description" content="Portfolio of Ashutosh Ramteke, a design engineer. One small room at night, eight stops, moved through by scrolling.">

@@ -35,7 +35,8 @@ const dots = [...document.querySelectorAll('#dots a')];
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('#scene'), antialias: true, powerPreference: 'high-performance' }); } catch { plainPage(); }
-if (renderer) start();
+const { boot } = window; boot.beat();
+if (renderer) start().catch((e) => { console.error(e); boot.fail(e); }); else boot.ready();
 
 // No WebGL: the same words as a normal page.
 function plainPage() {
@@ -46,7 +47,7 @@ function plainPage() {
 }
 
 async function start() {
-  const bar = $('#loading b'); let want = 0, shown = 0; const step = (v) => { want = Math.max(want, v); };
+  const bar = $('#loading b'); let want = 0, shown = 0; const step = (v) => { want = Math.max(want, v); boot.beat(); };
   // The loader runs alone, to the end of its bar. The room behind it stays hidden until the visitor has chosen the sound.
   const song = music();
   const fill = () => { shown += (want - shown) * 0.2; bar.style.scale = `${shown} 1`; if (shown < 0.997) requestAnimationFrame(fill); }; fill();
@@ -69,14 +70,17 @@ async function start() {
 
   async function loadLight() {
     const n = R.meshes.reduce((s, m) => s + m.geometry.attributes.position.count, 0), raw = query.has('nobake') ? null : await baked('./light.txt', n * 9);
-    if (raw) return spread(raw, 'ABC', n);
+    if (raw) return spread(raw, 'ABC', n); if (!query.has('nobake') && boot.again()) return new Promise(() => {}); // the file may belong to a build that was just replaced
     flatLight.value = 0.16; for (const m of R.meshes) for (const k of 'ABC') m.geometry.setAttribute(`bake${k}`, new THREE.BufferAttribute(new Uint8Array(m.geometry.attributes.position.count * 3), 3, true));
+  }
+  // A request that goes silent is dropped after 8 seconds and tried once more. A slow one that keeps arriving is left alone.
+  async function text(url) {
+    const stop = new AbortController(); let t = 0; const wait = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), 8000); }; wait();
+    try { const r = await fetch(url, { signal: stop.signal }); if (!r.ok) throw r.status; const read = r.body.getReader(), dec = new TextDecoder(); let s = ''; for (;;) { const { done, value } = await read.read(); if (done) return s + dec.decode(); s += dec.decode(value, { stream: true }); wait(); boot.beat(); } } finally { clearTimeout(t); }
   }
   async function baked(file, size) {
     const url = import.meta.glob(['./light.txt', './day.txt'], { query: '?url', import: 'default', eager: true })[file]; let raw = null;
-    // A request that hangs would leave the loader up for good, so it gets a time limit and one more try.
-    const get = (ms) => fetch(url, { signal: AbortSignal.timeout(ms) }).then((r) => { if (!r.ok) throw r.status; return r.text(); });
-    try { raw = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(await get(12000).catch(() => get(25000))), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { return null; }
+    try { raw = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(await text(url).catch(() => text(url))), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { return null; }
     if (raw.length !== size) { console.warn(`${file} is out of date. Run: npm run bake`); return null; } return raw;
   }
   function spread(raw, layers, total) { // hand every mesh its own share of the stored light
@@ -441,4 +445,5 @@ async function start() {
   }
   window.room = { dayTo: async (v) => { await fetchDay(); sunTo(v); wantDay = v > 0.5; reshadow(300); }, turn, get day() { return sunUp.v; }, seek: (t) => { gate = false; behind.forEach((x) => { x.inert = false; }); $('#loading').classList.add('done'); intro?.pause(); t < 8.6 ? intro.time(t, false) : intro.progress(1, false); }, folders, shift, cat, sound: level, go, rig, shots, camera, O, sw, lit, lamps, renderer, openFolder, study, paper, openNote, openLetter, toggleLamp, game, shut, get state() { return { at, id: id(), flying, open, intro: !!intro, gate, ratio, on: game.on }; } };
   if (gate) { await song; step(1); await new Promise((r) => { const t = setInterval(() => shown > 0.99 && (clearInterval(t), r()), 50); }); await new Promise((r) => setTimeout(r, 250)); $('#loading').classList.add('ready'); }
+  boot.ready();
 }

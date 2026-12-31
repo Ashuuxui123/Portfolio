@@ -24,4 +24,6 @@ Speed: `PACE` at the top of `src/main.js` (0.9; 1 is 2.4 seconds a move, higher 
 
 The nine interactions run live in their project pages. Their code is in `src/effects`, copied from the "Ashutosh Portfolio" Framer project (compiled there, then formatted). `play.js` shows them, `specs.js` holds the starting values and slider ranges, and their pictures are in `public/effects`. React is only downloaded when an interaction is opened.
 
+The loader recovers by itself: the small script at the top of `index.html` reloads the page, twice at most, if a file is missing or nothing happens for 20 to 30 seconds, and then offers a "Try again" button. `scripts/check-loader.mjs` tests it.
+
 The cat on the first screen is `src/cat.js`: its poses, colours and habits are all in that file, and where it sits is `spot` in `src/main.js`. By day it naps by the plants (`nook` in `src/main.js`) and gets cross when woken. It needs no light bake. `grumble.mp3` is the same meow made lower and rougher, and `hiss.mp3` is generated noise. The other sounds are real recordings, both CC0: `public/sounds/meow.mp3` is ["Meow"](https://opengameart.org/content/meow) by IgnasD and `purr.mp3` is from ["Cat Purr/Meow"](https://opengameart.org/content/cat-purr-meow) by Kerzoven. They stay silent for a visitor who chose no music.
